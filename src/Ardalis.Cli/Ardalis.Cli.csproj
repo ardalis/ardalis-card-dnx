@@ -16,8 +16,8 @@
     <RollForward>Major</RollForward>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <Version>1.27.0</Version>
-    <ReleaseNotes>Added a help command so typing help works in interactive mode. Fixed ardalis -i crashing on start.</ReleaseNotes>
+    <Version>1.28.0</Version>
+    <ReleaseNotes>dotnetconf-score now shows the rank, title, and views of Ardalis's video when it isn't in the top 10.</ReleaseNotes>
     <RootNamespace>Ardalis.Cli</RootNamespace>
     <InterceptorsNamespaces>$(InterceptorsNamespaces);TimeWarp.Nuru.Generated</InterceptorsNamespaces>
   </PropertyGroup>
