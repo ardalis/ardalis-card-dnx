@@ -143,7 +143,7 @@ dnx ardalis courses --no-paging
 dnx ardalis courses --page-size 5
 ```
 
-Display top videos from .NET Conf playlists:
+Display the top 10 videos from .NET Conf playlists. If Ardalis's video isn't in the top 10, one more row shows its actual rank, title, and views:
 
 ```bash
 dnx ardalis dotnetconf-score 2026

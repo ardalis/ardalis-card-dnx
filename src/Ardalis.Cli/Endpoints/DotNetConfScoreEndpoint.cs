@@ -93,13 +93,16 @@ public sealed class DotNetConfScoreEndpoint : IQuery<Unit>
         string apiKey = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(EncodedPayload));
         var client = new ArdalisApiClient(apiClient, apiKey);
 
-        List<VideoDetails> topVideos = await client.GetTopVideosAsync(playlist.Url);
+        // Fetch all videos (ordered by views) so Ardalis's video rank can be shown even outside the top 10
+        PlaylistStatsResponse stats = await client.GetPlaylistStatsAsync(playlist.Url, cancellationToken: ct);
 
         // Get highlight video IDs
         HashSet<string> highlightVideoIds = playlist.HighlightVideos
             .Select(v => ExtractVideoId(v.Url))
             .Where(id => !string.IsNullOrEmpty(id))
             .ToHashSet()!;
+
+        List<RankedVideo> topVideos = SelectRankedVideos(stats.Videos, highlightVideoIds);
 
         if (topVideos.Count == 0)
         {
@@ -185,7 +188,28 @@ public sealed class DotNetConfScoreEndpoint : IQuery<Unit>
           .ToList();
     }
 
-    private static void WriteMarkdownFile(List<VideoDetails> videos, HashSet<string> highlightVideoIds, int year, string filePath)
+    internal const int TopVideoCount = 10;
+
+    /// <summary>
+    /// Selects the top <paramref name="topCount"/> videos (already ordered by views), then
+    /// appends any highlighted (Ardalis) video that ranks below them, keeping its actual rank.
+    /// </summary>
+    internal static List<RankedVideo> SelectRankedVideos(
+        IEnumerable<VideoDetails> videosByViews,
+        HashSet<string> highlightVideoIds,
+        int topCount = TopVideoCount)
+    {
+      List<RankedVideo> ranked = videosByViews
+          .Select((video, index) => new RankedVideo(index + 1, video))
+          .ToList();
+
+      return ranked
+          .Take(topCount)
+          .Concat(ranked.Skip(topCount).Where(r => highlightVideoIds.Contains(r.Video.Id)))
+          .ToList();
+    }
+
+    private static void WriteMarkdownFile(List<RankedVideo> videos, HashSet<string> highlightVideoIds, int year, string filePath)
     {
       var sb = new StringBuilder();
       sb.AppendLine($"# .NET Conf {year} - Top Videos by Views");
@@ -193,8 +217,7 @@ public sealed class DotNetConfScoreEndpoint : IQuery<Unit>
       sb.AppendLine("| Rank | Title | Views |");
       sb.AppendLine("|:----:|:------|------:|");
 
-      int rank = 1;
-      foreach (VideoDetails video in videos)
+      foreach ((int rank, VideoDetails video) in videos)
       {
         bool isHighlighted = highlightVideoIds.Contains(video.Id);
         string rawTitle = video.Title.Length > 80 ? video.Title[..77] + "..." : video.Title;
@@ -202,7 +225,6 @@ public sealed class DotNetConfScoreEndpoint : IQuery<Unit>
         string views = video.ViewCount.ToString("N0");
         string prefix = isHighlighted ? "⭐ " : string.Empty;
         sb.AppendLine($"| {rank} | {prefix}[{title}]({video.Url}) | {views} |");
-        rank++;
       }
 
       sb.AppendLine();
@@ -211,7 +233,7 @@ public sealed class DotNetConfScoreEndpoint : IQuery<Unit>
       File.WriteAllText(filePath, sb.ToString(), Encoding.UTF8);
     }
 
-    private static void DisplayVideosTable(List<VideoDetails> videos, HashSet<string> highlightVideoIds)
+    private static void DisplayVideosTable(List<RankedVideo> videos, HashSet<string> highlightVideoIds)
     {
       var terminal = TimeWarpTerminal.Default;
 
@@ -223,8 +245,7 @@ public sealed class DotNetConfScoreEndpoint : IQuery<Unit>
                   .AddColumn("Views", Alignment.Right)
                   .Border(BorderStyle.Rounded);
 
-        int rank = 1;
-        foreach (VideoDetails video in videos)
+        foreach ((int rank, VideoDetails video) in videos)
         {
           bool isHighlighted = highlightVideoIds.Contains(video.Id);
           string title = video.Title.Length > 80 ? video.Title[..77] + "..." : video.Title;
@@ -246,8 +267,6 @@ public sealed class DotNetConfScoreEndpoint : IQuery<Unit>
                       views.Gray()
                   );
           }
-
-          rank++;
         }
       });
 
@@ -274,6 +293,8 @@ public sealed class DotNetConfScoreEndpoint : IQuery<Unit>
       return match.Success && int.TryParse(match.Groups[1].Value, out int year) ? year : null;
     }
   }
+
+  internal sealed record RankedVideo(int Rank, VideoDetails Video);
 
   // JSON models for playlists.json
   internal sealed class PlaylistInfo
